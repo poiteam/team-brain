@@ -5,18 +5,20 @@
 
 .DESCRIPTION
   The brain's hooks are bash scripts; on Windows they run in Git Bash. This script
-  finds Git Bash and a real Python 3, warns if the claude CLI is missing, and hands
-  over to install.sh (init + hooks). It does not log in to GitHub and does not clone:
+  finds Git Bash and a real Python 3, warns if no agent CLI (claude, codex, gemini)
+  is on PATH, and hands over to install.sh (init + hooks). It does not log in to GitHub and does not clone:
   you already made your brain repo from the template and cloned it.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File install.ps1 -Name Atlas -Org "Acme"
+  powershell -ExecutionPolicy Bypass -File install.ps1 -Name Atlas -Org "Acme" -Agent codex,gemini
   powershell -ExecutionPolicy Bypass -File install.ps1 -CheckOnly
 #>
 param(
   [switch]$CheckOnly,
   [string]$Name,
-  [string]$Org
+  [string]$Org,
+  [string]$Agent
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -65,8 +67,9 @@ $py = Find-Python
 if ($py) { Write-Host "OK   Python 3 - $py" } else {
   Write-Host "FAIL Python 3 - install it (winget install --id Python.Python.3.12 -e); the Microsoft Store 'python' stub does not count"; $missing++
 }
-if (Get-Command claude -ErrorAction SilentlyContinue) { Write-Host "OK   claude" } else {
-  Write-Host "WARN claude - the Claude Code CLI is not on PATH; the brain's hooks run inside Claude Code"
+$found = @('claude', 'codex', 'gemini') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue }
+if ($found) { Write-Host ("OK   agent CLI - " + ($found -join ', ')) } else {
+  Write-Host "WARN agent CLI - none of claude, codex, gemini is on PATH; the brain's hooks run inside one of them"
 }
 
 if ($missing -gt 0) { Write-Host "Fix the FAIL lines above, then run this again."; exit 1 }
@@ -76,5 +79,6 @@ $script = (Join-Path $root 'install.sh') -replace '\\', '/'
 $argv = @($script)
 if ($Name) { $argv += @('--name', $Name) }
 if ($Org) { $argv += @('--org', $Org) }
+if ($Agent) { $argv += @('--agent', $Agent) }
 & $bash @argv
 exit $LASTEXITCODE

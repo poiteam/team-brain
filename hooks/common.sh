@@ -2,7 +2,8 @@
 # Shared by session-start.sh and session-end.sh. Sourced, never executed.
 #
 # brain.conf is READ, not sourced: plain KEY=value lines, so a config file can
-# never execute code. Keys: NAME, ORG, DEFAULT_BRANCH, START_BUDGET.
+# never execute code. Keys: NAME, ORG, DEFAULT_BRANCH, START_BUDGET, AGENTS,
+# COMPILER_AGENT, SUMMARY_MODEL.
 
 # Windows (Git Bash, non-login shell): HOME may be empty → derive from USERPROFILE.
 if [ -z "${HOME:-}" ] && [ -n "${USERPROFILE:-}" ]; then
@@ -21,6 +22,15 @@ conf() { # conf KEY DEFAULT — last KEY=value line in brain.conf wins
   v="$(sed -n "s/^$1=//p" "$BRAIN/brain.conf" 2>/dev/null | tail -1)"
   v="${v%$'\r'}"   # Windows checkout with core.autocrlf: brain.conf may be CRLF
   printf '%s' "${v:-$2}"
+}
+
+# Agent CLIs wired on this machine, space-separated: hooks/agents.local.txt (written
+# by `install.sh hooks --agent …`) > AGENTS in brain.conf > claude.
+brain_agents() {
+  local l=""
+  [ -f "$BRAIN/hooks/agents.local.txt" ] && l="$(tr -d '\r' < "$BRAIN/hooks/agents.local.txt")"
+  [ -n "$l" ] || l="$(conf AGENTS claude)"
+  printf '%s\n' "$l" | tr ',' ' '
 }
 
 # Is the current directory one where the brain should speak? Always the brain

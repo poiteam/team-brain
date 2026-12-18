@@ -2,7 +2,8 @@
 
 ## What you are setting up
 
-A private git repo that every Claude Code session of your team reads at start and
+A private git repo that every agent session of your team (Claude Code, Codex or
+Gemini CLI) reads at start and
 writes to at the end:
 
 - **Session start** puts the brain's identity, open incidents, a routing index of
@@ -15,7 +16,8 @@ writes to at the end:
 
 ## Prerequisites
 
-Every member: git, Python 3, the Claude Code CLI (`claude`), and write access to
+Every member: git, Python 3, an agent CLI (`claude`, `codex` or `gemini` — see
+[agents.md](agents.md)), and write access to
 the brain repo. On Windows: Git for Windows (for Git Bash). The runner machine
 also needs the GitHub CLI (`gh`) — see [runner.md](runner.md).
 
@@ -39,14 +41,16 @@ also needs the GitHub CLI (`gh`) — see [runner.md](runner.md).
 git clone <your private brain repo>
 cd <brain>
 bash install.sh            # hooks + pre-push scan; brain.conf already exists
+                           # add --agent codex / --agent gemini for those CLIs
 bash install.sh doctor
 ```
 
 Windows: `powershell -ExecutionPolicy Bypass -File install.ps1`.
 
-`install.sh hooks` adds two entries to `~/.claude/settings.json` (or
-`$CLAUDE_CONFIG_DIR`) and keeps every other hook and setting; it backs the file
-up first and refuses to touch one that is not valid JSON.
+`install.sh hooks` adds two entries to each agent CLI's own config file —
+`~/.claude/settings.json`, `~/.codex/hooks.json` or `~/.gemini/settings.json`
+([agents.md](agents.md)) — and keeps every other hook and setting; it backs the
+file up first and refuses to touch one that is not valid JSON.
 
 ## 3. Tell the brain where to speak
 
@@ -59,7 +63,7 @@ the brain.
 ## 4. Check it
 
 - `bash install.sh doctor` — every line `OK`.
-- Open a Claude Code session in one of those directories and ask "who are you?".
+- Open an agent session in one of those directories and ask "who are you?".
 - End the session: it asks for a daily summary before it closes.
 
 ## 5. Schedule the compiler

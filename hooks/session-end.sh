@@ -5,7 +5,14 @@
 #
 # Never holds a session hostage: re-entry (stop_hook_active), unparseable input,
 # no Python, or a cwd outside the brain → exit silently.
+#
+# $1 names the agent CLI that runs the hook (install.sh writes it):
+#   (none), claude, codex  Stop hook — {"decision":"block","reason":…}
+#   gemini                 AfterAgent hook — {"decision":"deny","reason":…}; Gemini
+#                          CLI sends the reason back to the model as a new prompt.
+# All three send session_id and stop_hook_active on stdin.
 set -u
+DECISION="block"; [ "${1:-}" = "gemini" ] && DECISION="deny"
 
 [ "${BRAIN_HOOKS_OFF:-0}" = "1" ] && exit 0   # nested runs (the compiler's own claude -p calls)
 
@@ -40,9 +47,9 @@ active="${parsed%% *}"; sid="${parsed#* }"
 daily="$BRAIN/daily/$(date +%F)-$who-$sid.md"
 [ -e "$daily" ] && exit 0
 
-"$PY" - "$daily" "$BRAIN" "$BRANCH" <<'PY'
+"$PY" - "$daily" "$BRAIN" "$BRANCH" "$DECISION" <<'PY'
 import json, sys
-daily, brain, branch = sys.argv[1:4]
+daily, brain, branch, decision = sys.argv[1:5]
 reason = (
     "The session is ending without a daily summary. Do this, then finish: "
     f"0) the brain repo must be on {branch} — if not, 'git -C {brain} switch {branch}' "
@@ -53,6 +60,8 @@ reason = (
     f"3) commit and push to {branch} (message: 'daily: <date> <topic>'). "
     "If nothing in this session touched the brain, a one-line 'no changes' summary is enough."
 )
-print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+# Gemini (decision deny): ASCII-only — on Windows its hook output passes through
+# PowerShell, which may re-encode non-ASCII text. Claude/Codex: unchanged.
+print(json.dumps({"decision": decision, "reason": reason}, ensure_ascii=(decision == "deny")))
 PY
 exit 0

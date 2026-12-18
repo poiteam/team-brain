@@ -18,7 +18,7 @@ links_ok() { # <md file> → prints the relative links that do not resolve
   done
 }
 
-for f in getting-started daily-flow runner contracts reference; do
+for f in getting-started daily-flow runner contracts reference agents; do
   [ -f "$KIT/docs/kit/$f.md" ] && pass "docs/kit/$f.md exists" || fail "docs/kit/$f.md exists" "missing"
 done
 for f in "$KIT"/docs/kit/*.md; do

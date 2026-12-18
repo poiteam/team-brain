@@ -5,7 +5,10 @@
 # paste its output into any issue you open.
 #
 #   --runner   also check what the nightly compiler needs on this machine:
-#              gh login, a GitHub remote, a logged-in claude, the schedule.
+#              gh login, a GitHub remote, a logged-in agent CLI (COMPILER_AGENT),
+#              the schedule.
+# The agent CLIs checked are the ones wired on this machine (brain_agents in
+# hooks/common.sh: hooks/agents.local.txt > AGENTS in brain.conf > claude).
 # BRAIN_OFFLINE=1 skips the one network check (latest kit version).
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -24,7 +27,16 @@ skip() { printf 'SKIP %s — %s\n' "$1" "$2"; }
 command -v git >/dev/null 2>&1 && ok git || bad git "install git (Windows: Git for Windows, which also brings Git Bash)"
 PY="$(pick_python || true)"
 [ -n "$PY" ] && ok "python3 — $("$PY" --version 2>&1)" || bad python3 "install Python 3 (on Windows the Microsoft Store 'python' stub does not count)"
-command -v claude >/dev/null 2>&1 && ok claude || bad claude "install Claude Code (the 'claude' CLI) and make sure it is on PATH"
+AGENTS_HERE="$(brain_agents)"
+for a in $AGENTS_HERE; do
+  case "$a" in
+    claude) hint="install Claude Code (the 'claude' CLI) and make sure it is on PATH" ;;
+    codex)  hint="install Codex (npm i -g @openai/codex) and make sure 'codex' is on PATH" ;;
+    gemini) hint="install Gemini CLI (npm i -g @google/gemini-cli) and make sure 'gemini' is on PATH" ;;
+    *) bad "agent $a" "unknown agent in AGENTS / hooks/agents.local.txt — use claude, codex or gemini"; continue ;;
+  esac
+  command -v "$a" >/dev/null 2>&1 && ok "$a" || bad "$a" "$hint"
+done
 
 # --- this brain's configuration
 name="$(conf NAME '')"
@@ -42,32 +54,43 @@ else
   bad contract "your content follows contract v$have, newer than this kit (v$kit_contract): run 'bash install.sh update'"
 fi
 
-# --- Claude Code hook registration
-settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
-if [ -z "$PY" ]; then skip settings.json "needs Python 3"
-elif [ ! -f "$settings" ]; then bad settings.json "$settings does not exist — run 'bash install.sh hooks'"
+# --- hook registration, per agent CLI
+for a in $AGENTS_HERE; do
+  case "$a" in
+    claude) label=settings.json;        settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" ;;
+    codex)  label="codex hooks.json";    settings="${CODEX_HOME:-$HOME/.codex}/hooks.json" ;;
+    gemini) label="gemini settings.json"; settings="${GEMINI_CLI_HOME:-$HOME}/.gemini/settings.json" ;;
+    *) continue ;;
+  esac
+if [ -z "$PY" ]; then skip "$label" "needs Python 3"
+elif [ ! -f "$settings" ]; then
+  if [ "$a" = claude ]; then bad "$label" "$settings does not exist — run 'bash install.sh hooks'"
+  else bad "$label" "$settings does not exist — run 'bash install.sh hooks --agent $a'"; fi
 else
-  why="$("$PY" - "$settings" "$BRAIN" <<'PY'
+  why="$("$PY" - "$settings" "$BRAIN" "$a" <<'PY'
 import json, os, sys
-path, brain = sys.argv[1], sys.argv[2]
+path, brain, agent = sys.argv[1], sys.argv[2], sys.argv[3]
+fix = "bash install.sh hooks" + ("" if agent == "claude" else f" --agent {agent}")
 try:
     d = json.load(open(path, encoding="utf-8"))
 except ValueError as e:
-    print(f"{path} is not valid JSON ({e}) — fix it, then run 'bash install.sh hooks'"); sys.exit(0)
-for event, script in (("SessionStart", "session-start.sh"), ("Stop", "session-end.sh")):
+    print(f"{path} is not valid JSON ({e}) — fix it, then run '{fix}'"); sys.exit(0)
+end_event = "AfterAgent" if agent == "gemini" else "Stop"
+for event, script in (("SessionStart", "session-start.sh"), (end_event, "session-end.sh")):
     target = f"{brain}/hooks/{script}"
     cmds = [h.get("command") or "" for e in d.get("hooks", {}).get(event, []) for h in e.get("hooks", [])]
     if not any(target in c for c in cmds):
-        print(f"no {event} hook for this brain ({target}) — run 'bash install.sh hooks'"); sys.exit(0)
+        print(f"no {event} hook for this brain ({target}) — run '{fix}'"); sys.exit(0)
     if not os.path.isfile(target):
         print(f"{target} is missing — run 'bash install.sh update' or restore it from git"); sys.exit(0)
 PY
 )"; prc=$?
   # fail closed: a crashed check is a FAIL, never an empty (= OK) answer
-  if [ "$prc" -ne 0 ]; then bad settings.json "could not check $settings (python exited $prc)"
-  elif [ -z "$why" ]; then ok settings.json
-  else bad settings.json "$why"; fi
+  if [ "$prc" -ne 0 ]; then bad "$label" "could not check $settings (python exited $prc)"
+  elif [ -z "$why" ]; then ok "$label"
+  else bad "$label" "$why"; fi
 fi
+done
 
 [ "$(git -C "$BRAIN" config core.hooksPath 2>/dev/null)" = "hooks" ] && ok pre-push \
   || bad pre-push "the pre-push secret scan is not wired — run 'bash install.sh hooks'"
@@ -111,6 +134,10 @@ if [ "$RUNNER" -eq 1 ]; then
   else bad gh "install the GitHub CLI and run 'gh auth login' (the compiler opens and merges PRs)"; fi
   url="$(git -C "$BRAIN" remote get-url origin 2>/dev/null)"
   [ -n "$url" ] && ok "remote — $url" || bad remote "the brain has no 'origin' remote — push it to a private GitHub repo"
+  # The compiler's agent (COMPILER_AGENT, default claude) must answer a one-line
+  # prompt without a login screen — cron and launchd have no terminal to show one on.
+  cagent="$(conf COMPILER_AGENT claude)"
+  if [ "$cagent" = claude ]; then   # unchanged from before multi-agent support
   if [ -z "$PY" ] || ! command -v claude >/dev/null 2>&1; then
     bad "claude login" "needs python3 and claude (see above)"
   elif BRAIN_HOOKS_OFF=1 "$PY" - <<'PY'
@@ -124,6 +151,22 @@ sys.exit(0 if r.returncode == 0 and "OK" in r.stdout else 1)
 PY
   then ok "claude login"
   else bad "claude login" "'claude -p' did not answer — run 'claude' once on this machine and log in"; fi
+  elif [ ! -f "$ROOT/compiler/agent.sh" ]; then
+    skip "$cagent login" "compiler/agent.sh not installed"
+  elif [ -z "$PY" ] || ! command -v "$cagent" >/dev/null 2>&1; then
+    bad "$cagent login" "needs python3 and the '$cagent' CLI (COMPILER_AGENT in brain.conf)"
+  elif BRAIN_HOOKS_OFF=1 "$PY" - "$ROOT" "$cagent" <<'PY'
+import subprocess, sys
+root, agent = sys.argv[1], sys.argv[2]
+script = '. "$1/hooks/common.sh"; . "$1/compiler/agent.sh"; BRAIN_AGENT="$2" agent_run text "reply with OK"'
+try:
+    r = subprocess.run(["bash", "-c", script, "doctor", root, agent], capture_output=True, text=True, timeout=120)
+except (OSError, subprocess.TimeoutExpired):
+    sys.exit(1)
+sys.exit(0 if r.returncode == 0 and "OK" in r.stdout else 1)
+PY
+  then ok "$cagent login"
+  else bad "$cagent login" "the '$cagent' CLI did not answer — run '$cagent' once on this machine and log in"; fi
   if [ -f "$ROOT/kit/runner.sh" ]; then
     if bash "$ROOT/kit/runner.sh" --status >/dev/null 2>&1; then ok schedule
     else bad schedule "the nightly run is not scheduled — run 'bash install.sh runner'"; fi

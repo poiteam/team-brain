@@ -11,7 +11,15 @@
 #   budgeted: open incidents → routing summary → dailies → open compiler PR
 # A budgeted section that does not fit is cut line by line and the cut is SAID.
 # Full content always stays in the files: context routes, it is not the source.
+#
+# Output format — $1 names the agent CLI that runs the hook (install.sh writes it):
+#   (none), claude, codex  plain text on stdout; the CLI adds it to the context
+#   gemini                 one JSON object: hookSpecificOutput.additionalContext
+#                          (Gemini CLI parses stdout as JSON and ignores plain text).
+#                          ASCII-only (\u escapes): on Windows the output passes
+#                          through PowerShell, which may re-encode non-ASCII text.
 set -u
+FORMAT="${1:-plain}"
 
 [ "${BRAIN_HOOKS_OFF:-0}" = "1" ] && exit 0   # nested runs (the compiler's own claude -p calls)
 
@@ -161,5 +169,11 @@ section "Dailies, last 7 days" "daily/" < <(recent_dailies 15)
 section "Open compiler PR" "gh pr list" < <(open_compiler_pr)
 
 OUT+=$'\n'"$RULE"$'\n'
-printf '%s' "$OUT"
+if [ "$FORMAT" = "gemini" ]; then
+  PY="$(pick_python)" || exit 0   # no Python: print nothing rather than invalid JSON
+  printf '%s' "$OUT" | "$PY" -c 'import json, sys
+print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": sys.stdin.read()}}))'
+else
+  printf '%s' "$OUT"
+fi
 exit 0

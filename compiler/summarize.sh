@@ -2,18 +2,23 @@
 # The compiler's summarizing sub-step: one daily → candidate blocks (COMPILER.md step 2).
 # Usage: summarize.sh <daily-file>  → stdout: CANDIDATE/TARGET/BODY blocks + a SOURCE line
 #
-# Runs the CLI on the SUBSCRIPTION with the cheap model. ANTHROPIC_API_KEY is
-# unset on purpose: if it leaks in from the environment, the CLI bills per token
-# instead — a nightly loop over many dailies turns that into a large bill fast.
+# Runs the brain's agent CLI (compiler/agent.sh: COMPILER_AGENT, default claude) in
+# text mode, with the cheap model (SUMMARY_MODEL; claude defaults to haiku).
+# ANTHROPIC_API_KEY is unset on purpose: if it leaks in from the environment, the
+# claude CLI bills per token instead — a nightly loop over many dailies turns that
+# into a large bill fast.
 set -u
 
 f="${1:?usage: summarize.sh <daily-file>}"
 [ -r "$f" ] || { echo "ERROR: cannot read $f" >&2; exit 1; }
 
 unset ANTHROPIC_API_KEY
-export BRAIN_HOOKS_OFF=1   # the session hooks must stay quiet inside this nested claude run
+export BRAIN_HOOKS_OFF=1   # the session hooks must stay quiet inside this nested agent run
 
 here="$(dirname "$0")"
+. "$here/../hooks/common.sh"
+. "$here/agent.sh"
+agent="$(agent_name)" || exit 1
 # Valid targets (from the INDEX projection) — the model must not invent card ids.
 ids="$(grep -oE '^\| [a-z0-9][a-z0-9-]* \|' "$here/../projects/INDEX.md" 2>/dev/null | awk '{print $2}' | grep -vx 'id' | sort -u | tr '\n' ' ')"
 # Existing policy ids — the same class must reuse its id so the "seen" counter
@@ -31,7 +36,7 @@ decisions="$( { grep -hoE '^\| [A-Z]+[0-9]+ \| \*\*[^*]+\*\*' "$locked"/*.md 2>/
   [ -f "$locked/identity.md" ] && echo "identity (locked/identity.md): the brain's name, role, tone, limits"; } | sed 's/^/- /')"
 [ -n "$decisions" ] || decisions="(none)"
 
-out="$(claude -p --model haiku "Below is a session summary (a daily) from a team's shared brain. Your job: extract the CANDIDATES for promotion into permanent knowledge. For each candidate write EXACTLY these three lines (nothing else — no explanations, no code fences, plain text):
+out="$(agent_run text "Below is a session summary (a daily) from a team's shared brain. Your job: extract the CANDIDATES for promotion into permanent knowledge. For each candidate write EXACTLY these three lines (nothing else — no explanations, no code fences, plain text):
 CANDIDATE: card-feed|new-card|alias|locked-change|policy-candidate
 TARGET: <the related card id; for new-card a proposed short id; for policy-candidate one of the EXISTING POLICY IDS, or a new short kebab-case id if none fits>
 FORMAT: the CANDIDATE line carries ONLY the type; the target goes on the TARGET line. RIGHT: 'CANDIDATE: card-feed' then 'TARGET: billing-api'. WRONG: CANDIDATE: card-feed|billing-api
@@ -50,7 +55,7 @@ POLICY-CANDIDATE: the bar is HIGH — produce one only if (a) the daily ITSELF s
 
 --- DAILY ---
 $(cat "$f")"
-)" || { echo "ERROR: claude CLI run failed" >&2; exit 1; }
+)" || { echo "ERROR: $agent CLI run failed" >&2; exit 1; }
 
 printf '%s\n' "$out"
 printf 'SOURCE: %s\n' "${f##*/}"

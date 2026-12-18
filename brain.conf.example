@@ -14,3 +14,15 @@ START_BUDGET=8000
 # Version of the content contract your cards, dailies and INDEX follow
 # (docs/kit/contracts.md). `install.sh doctor` compares it with kit/CONTRACT.
 CONTRACT_VERSION=1
+
+# Agent CLIs whose hooks `install.sh hooks` wires on a member's machine: claude,
+# codex, gemini — comma-separated. A member can pick their own with
+# `bash install.sh hooks --agent codex` (remembered in hooks/agents.local.txt).
+AGENTS=claude
+
+# Agent CLI the nightly compiler runs on the runner machine: claude, codex or gemini.
+COMPILER_AGENT=claude
+
+# Model for the compiler's summarizing step. Empty: claude uses haiku, codex and
+# gemini use their CLI's default model.
+SUMMARY_MODEL=

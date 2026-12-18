@@ -8,7 +8,7 @@ participants.)
 
 ```bash
 gh auth login                    # the compiler opens and merges pull requests
-claude                           # log in once, then exit
+claude                           # log in once, then exit (or codex / gemini: COMPILER_AGENT)
 bash install.sh runner           # macOS: LaunchAgent · Linux: one crontab line
 bash install.sh doctor --runner  # every line should say OK
 ```
@@ -26,8 +26,11 @@ Test a run by hand: `bash compiler/nightly.sh`, then read `.compiler.log`.
 
 ## What it costs
 
-The compiler runs `claude -p` on your Claude subscription, not on an API key
-(`ANTHROPIC_API_KEY` is unset for the run). It shares the subscription's limits
+The compiler runs the CLI named by `COMPILER_AGENT` in `brain.conf` (`claude`,
+`codex` or `gemini`; default `claude` — see [agents.md](agents.md)). With
+`claude` it runs `claude -p` on your Claude subscription, not on an API key
+(`ANTHROPIC_API_KEY` is unset for the run). With `codex` or `gemini` it uses
+whatever login that CLI has on this machine. It shares the subscription's limits
 with your interactive sessions; a heavy week can exhaust them. A run that hits a
 limit writes `FAILED (claude exit N): <reason>` to `.compiler.log` and exits
 non-zero — the next run picks up the same dailies. Every teammate sees
@@ -36,9 +39,10 @@ two days old.
 
 ## Security: what the run is allowed to do
 
-The nightly run calls `claude -p --dangerously-skip-permissions`: nobody is there
-at night to approve each command, so Claude runs git, gh and the compiler scripts
-without asking. Treat the runner accordingly:
+The nightly run calls `claude -p --dangerously-skip-permissions` (Codex:
+`codex exec --dangerously-bypass-approvals-and-sandbox`; Gemini CLI:
+`gemini --approval-mode yolo`): nobody is there at night to approve each
+command, so the agent runs git, gh and the compiler scripts without asking. Treat the runner accordingly:
 
 - run it under a dedicated OS user whose only checkout is the brain repo;
 - give that user's `gh` login access to the brain repo only (a fine-grained token
@@ -53,5 +57,5 @@ it makes reaches the remote as a pull request, and the `brain-merge-gate`,
 
 - `.compiler.log` in the brain root (not committed): one block per run, ending in
   `done (exit 0)` or `FAILED …`.
-- `bash install.sh doctor --runner`: gh login, the `origin` remote, the claude
-  login and the schedule.
+- `bash install.sh doctor --runner`: gh login, the `origin` remote, the
+  `COMPILER_AGENT` CLI's login and the schedule.

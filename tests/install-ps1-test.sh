@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for install.ps1 — the Windows entry point. It finds Git Bash and a REAL
 # Python 3 (the Microsoft Store 'python' stub prints no version), warns about a
-# missing claude, then hands over to install.sh. It never logs in to GitHub or clones.
+# missing agent CLI, then hands over to install.sh. It never logs in to GitHub or clones.
 # Run: bash tests/install-ps1-test.sh   → exit 0 = all passed (SKIPs without pwsh).
 # KIT_PYTHON_NAMES overrides the Python candidates (test seam).
 set -u

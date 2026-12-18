@@ -18,7 +18,8 @@ a second topic in the same session gets its own file.
 
 ## At night
 
-The runner machine runs `compiler/nightly.sh`, which has Claude follow
+The runner machine runs `compiler/nightly.sh`, which has the agent CLI in
+`COMPILER_AGENT` (Claude by default) follow
 `compiler/COMPILER.md`:
 
 1. find the dailies no run has processed yet;
@@ -56,6 +57,6 @@ pull request cannot loosen its own gate.
 - **A session closed without a daily** (crash, power loss): write a catch-up
   summary in the next session, with the real date in the file name and
   "(catch-up)" in the body.
-- **Scripts that call `claude` themselves** (the compiler does) set
+- **Scripts that call an agent CLI themselves** (the compiler does) set
   `BRAIN_HOOKS_OFF=1` first, so the nested run is not asked for a daily.
 - **Anything else:** `bash install.sh doctor`.
